@@ -11,11 +11,8 @@ spec:
       access:
         enabled: true
         format: json
-    tracing:
-      serviceName: gateway
-      sampleRate: 1.0
-      otlp:
-        enabled: true
-        http:
-          enabled: true
-          endpoint: http://alloy.infra.svc:4318/v1/traces
+    # Трейсы gateway выключены: Tempo падает по OOM на полном потоке запросов
+    # (OPEN_ISSUES.md). На время нагрузочных тестов включить обратно:
+    # tracing.serviceName=gateway, otlp.enabled=true, otlp.http.enabled=true,
+    # otlp.http.endpoint=http://alloy.infra.svc:4318/v1/traces, sampleRate=1.0
+    # tracing: {}
