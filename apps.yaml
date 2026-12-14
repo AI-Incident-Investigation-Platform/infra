@@ -7,7 +7,7 @@ spec:
   hard:
     requests.cpu: "6"
     requests.memory: 4608Mi
-    limits.memory: 5Gi
+    limits.memory: 8Gi
 ---
 apiVersion: v1
 kind: LimitRange
