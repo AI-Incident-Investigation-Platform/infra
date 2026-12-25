@@ -1,4 +1,4 @@
-.PHONY: observability-apply help env up start stop delete namespaces secret apply status logs dashboard forward service psql cache-cli rabbitmqctl
+.PHONY: observability-apply help env up start stop delete namespaces secret apply status logs dashboard forward service psql cache-cli rabbitmqctl retry-policy
 
 -include .env
 
@@ -34,6 +34,7 @@ help:
 	@echo "    psql                      psql суперюзером"
 	@echo "    cache-cli                 redis-cli в Dragonfly"
 	@echo "    rabbitmqctl               rabbitmqctl в RabbitMQ"
+	@echo "    retry-policy              надёжный возврат из quorum retry-очередей AIIP"
 	@echo ""
 	@echo "  С хоста"
 	@echo "    http://localhost, https://localhost   единственный вход: Traefik"
@@ -79,6 +80,7 @@ apply:
 	kubectl --context $(CONTEXT) apply -f apps.yaml
 	kubectl --context $(CONTEXT) apply -f keda.yaml
 	@for s in $(STATEFUL); do $(KUBECTL) rollout status statefulset/$$s --timeout=300s || exit 1; done
+	@$(MAKE) --no-print-directory retry-policy
 	@$(KUBECTL) exec -i statefulset/postgres -c postgres -- env PASSWORD=$(POSTGRES_MONITORING_PASSWORD) sh -s < postgres/monitoring.sh
 	$(KUBECTL) rollout status deploy/kube-state-metrics --timeout=300s
 	@for i in $$(seq 150); do kubectl --context $(CONTEXT) -n keda get deploy keda-operator >/dev/null 2>&1 && break; sleep 2; done
@@ -139,6 +141,12 @@ service:
 
 psql:
 	$(KUBECTL) exec -it statefulset/postgres -c postgres -- sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+
+retry-policy:
+	$(KUBECTL) exec statefulset/rabbitmq -c rabbitmq -- rabbitmqctl set_policy \
+		-p aiip --apply-to quorum_queues aiip-retry-safe \
+		'^(content|projects|incidents|integrations|notifications)\..+\.retry-(5|30|300)s$$' \
+		'{"dead-letter-strategy":"at-least-once","overflow":"reject-publish"}'
 
 rabbitmqctl:
 	$(KUBECTL) exec -it statefulset/rabbitmq -c rabbitmq -- rabbitmqctl
