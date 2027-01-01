@@ -1,6 +1,8 @@
 .PHONY: observability-apply help env up start stop delete namespaces secret apply status logs dashboard forward service psql cache-cli rabbitmqctl retry-policy
 
+ifneq ($(filter-out retry-policy-test retry-policy-plan retry-policy retry-policy-existing retry-policy-verify,$(MAKECMDGOALS)),)
 -include .env
+endif
 
 CLUSTER := aiip
 CONTEXT := k3d-$(CLUSTER)
@@ -34,7 +36,10 @@ help:
 	@echo "    psql                      psql суперюзером"
 	@echo "    cache-cli                 redis-cli в Dragonfly"
 	@echo "    rabbitmqctl               rabbitmqctl в RabbitMQ"
-	@echo "    retry-policy              надёжный возврат из quorum retry-очередей AIIP"
+	@echo "    retry-policy-test         локальная проверка без кластера"
+	@echo "    retry-policy-plan         проверка перед установкой без записи"
+	@echo "    retry-policy              установить политику возврата из retry"
+	@echo "    retry-policy-verify       проверить все 39 очередей после запуска сервисов"
 	@echo ""
 	@echo "  С хоста"
 	@echo "    http://localhost, https://localhost   единственный вход: Traefik"
@@ -142,11 +147,12 @@ service:
 psql:
 	$(KUBECTL) exec -it statefulset/postgres -c postgres -- sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 
-retry-policy:
-	$(KUBECTL) exec statefulset/rabbitmq -c rabbitmq -- rabbitmqctl set_policy \
-		-p aiip --apply-to quorum_queues aiip-retry-safe \
-		'^(content|projects|incidents|integrations|notifications)\..+\.retry-(5|30|300)s$$' \
-		'{"dead-letter-strategy":"at-least-once","overflow":"reject-publish"}'
+.PHONY: retry-policy-plan retry-policy-verify retry-policy-test retry-policy-existing
+retry-policy-test:
+	python3 -B rabbitmq/test_retry_policy.py
+
+retry-policy retry-policy-plan retry-policy-verify retry-policy-existing:
+	python3 -B rabbitmq/retry_policy.py $@ $(KUBECTL) exec statefulset/rabbitmq -c rabbitmq --
 
 rabbitmqctl:
 	$(KUBECTL) exec -it statefulset/rabbitmq -c rabbitmq -- rabbitmqctl
